@@ -64,3 +64,27 @@ if(APPLE AND TARGET Bendr_CLAP)
         "import ctypes; ctypes.CDLL('${CMAKE_BINARY_DIR}/CLAP/Bendr.clap/Contents/MacOS/Bendr')")
     set_tests_properties(clap-dlopen-Bendr PROPERTIES LABELS "validation;clap" TIMEOUT 30)
 endif()
+
+# Editor contracts that only a host exercises, pinned headlessly. Opt out with
+# -DBENDR_BUILD_TESTS=OFF to skip the Catch2 fetch on an offline build.
+option(BENDR_BUILD_TESTS "Build the Catch2 editor tests" ON)
+if(BENDR_BUILD_TESTS)
+    include(FetchContent)
+    FetchContent_Declare(Catch2
+        GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+        GIT_TAG        v3.7.1
+        GIT_SHALLOW    TRUE)
+    FetchContent_MakeAvailable(Catch2)
+
+    # reference_view.cpp carries the out-of-line create_view(), which is also the
+    # first non-inline virtual and therefore anchors ReferenceProcessor's vtable.
+    add_executable(bendr-test-editor test/test_editor.cpp src/reference_view.cpp)
+    target_link_libraries(bendr-test-editor PRIVATE
+        Pulp::format Pulp::view Pulp::canvas Pulp::signal Pulp::state
+        Catch2::Catch2WithMain)
+    target_include_directories(bendr-test-editor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+    list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+    include(Catch)
+    catch_discover_tests(bendr-test-editor)
+endif()

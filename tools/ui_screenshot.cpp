@@ -11,6 +11,7 @@
 // of the audio device and the process() plumbing.
 
 #include "reference_processor.hpp"
+#include "reference_ui.hpp"  // ReferenceUi / ValueField, to pose an open type-in
 
 #include <pulp/view/screenshot.hpp>
 #include <pulp/view/view.hpp>
@@ -71,6 +72,20 @@ int main(int argc, char** argv) {
         return 1;
     }
     view->set_bounds({0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h)});
+
+    // BENDR_SHOT_CARET=<index> opens that field's type-in so the caret is in
+    // frame. A caret is only painted while its field is being edited, so an
+    // ordinary capture can never show one.
+    if (const char* c = std::getenv("BENDR_SHOT_CARET")) {
+        auto* ui = static_cast<bendr::ReferenceUi*>(view.get());
+        ui->layout_for_test();
+        if (auto* field = ui->field_for_test(static_cast<size_t>(std::atoi(c)))) {
+            const auto b = field->local_bounds();
+            const pulp::view::Point mid{b.width * 0.5f, b.height * 0.5f};
+            field->on_mouse_down(mid);
+            field->on_mouse_up(mid);  // a click without a drag opens the type-in
+        }
+    }
 
     // The spectrum easing converges over successive paints; a single frame would
     // capture the curve a fifth of the way up from silence.

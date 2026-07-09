@@ -31,6 +31,8 @@
 #include <pulp/state/midi_parameter_map.hpp>
 #include <pulp/state/parameter_edit.hpp>
 #include <pulp/state/store.hpp>
+#include <pulp/view/caret.hpp>
+#include <pulp/view/frame_clock.hpp>
 #include <pulp/view/theme_presets.hpp>
 #include <pulp/view/view.hpp>
 #include <pulp/view/widgets.hpp>
@@ -267,6 +269,10 @@ public:
         set_focusable(true);
     }
 
+    // Destroyed mid-type-in (editor closed while a field is open): drop the
+    // frame-clock subscription, whose lambda captures `this`.
+    ~ValueField() override { unsubscribe_caret_blink(); }
+
     void set_ui_scale(float s) { s_ = s; }
     bool editing() const { return editing_; }
     bool accepts_text_input() const override { return editing_; }
@@ -311,6 +317,7 @@ public:
         if (e.key == vw::KeyCode::backspace) {
             if (fresh_) { buf_.clear(); fresh_ = false; }
             else if (!buf_.empty()) buf_.pop_back();
+            caret_.keep_solid();  // an edit holds the caret visible
             request_repaint();
             return true;
         }
@@ -326,6 +333,7 @@ public:
             if (fresh_) { buf_.clear(); fresh_ = false; }
             buf_.push_back(ch);
         }
+        caret_.keep_solid();  // typing holds the caret visible
         request_repaint();
     }
     // The host took the keyboard back mid-type-in (a click on a host control or
@@ -363,19 +371,48 @@ public:
         c.fill_text("\xE2\x80\xB9", aw * 0.30f, H * 0.68f);
         c.fill_text("\xE2\x80\xBA", W - aw * 0.66f, H * 0.68f);
 
-        char buf[48];
-        if (editing_) {
-            std::snprintf(buf, sizeof buf, "%s_", buf_.c_str());
-        } else {
-            const float v = dragging_ ? edit_.display_value(id_, store_.get_value(id_))
-                                      : store_.get_value(id_);
-            std::snprintf(buf, sizeof buf, "%.*f%s%s", decimals_, static_cast<double>(v),
-                          unit_.empty() ? "" : " ", unit_.c_str());
-        }
+        const std::string text = display_text();
+
+        const float font_size = 14.0f * s_;
+        const float baseline = H - 9.0f * s_;
+        c.set_font(kMonoFont, font_size);
         c.set_fill_color(resolve_color("text.primary", ink::text));
-        c.set_font(kMonoFont, 14.0f * s_);
-        c.fill_text(buf, text_x, H - 9.0f * s_);
+        c.fill_text(text, text_x, baseline);
+
+        // The caret is drawn separately from the text, never concatenated into
+        // it: a '_' inside the measured string would widen it and shove the
+        // number sideways on every keystroke.
+        if (editing_ && caret_.visible()) {
+            vw::CaretMetrics m;
+            m.x = text_x + c.measure_text(text);
+            m.baseline = baseline;
+            m.cell_top = baseline - font_size * 0.78f;  // ~ascent
+            m.cell_height = font_size;
+            m.advance = 0.0f;                    // the caret always sits past the last glyph
+            m.nominal_advance = c.measure_text("0");  // mono digit, so any digit will do
+            m.stroke = std::max(1.0f, 1.5f * s_);
+            vw::paint_caret_over_text(c, caret_style_, m, accent,
+                                      resolve_color("bg.elevated", ink::elevated), text, text_x);
+        }
     }
+
+    /// Caret appearance. Defaults to the process-wide style, which is `ibeam`.
+    void set_caret_style(vw::CaretStyle style) { caret_style_ = style; request_repaint(); }
+    void set_caret_blink(const vw::CaretBlinkConfig& config) { caret_.set_config(config); }
+
+    /// Exactly the string `paint()` draws. The caret is never part of it.
+    std::string display_text() const {
+        if (editing_) return buf_;
+        char buf[48];
+        const float v = dragging_ ? edit_.display_value(id_, store_.get_value(id_))
+                                  : store_.get_value(id_);
+        std::snprintf(buf, sizeof buf, "%.*f%s%s", decimals_, static_cast<double>(v),
+                      unit_.empty() ? "" : " ", unit_.c_str());
+        return buf;
+    }
+
+    bool caret_visible_for_test() const { return editing_ && caret_.visible(); }
+    bool caret_solid_for_test() const { return caret_.holding_solid(); }
 
 private:
     float arrow_w() const { return std::min(20.0f * s_, local_bounds().width * 0.18f); }
@@ -390,12 +427,33 @@ private:
         e.finish();
         request_repaint();
     }
+    // The blink phase must advance with elapsed time, not once per painted
+    // frame, or the caret blinks twice as fast on a 120 Hz display.
+    void subscribe_caret_blink() {
+        if (caret_sub_ >= 0) return;
+        if (auto* fc = frame_clock()) {
+            caret_clock_ = fc;
+            caret_sub_ = fc->subscribe([this](float dt) {
+                caret_.advance(dt);
+                request_repaint();
+                return true;
+            });
+        }
+    }
+    void unsubscribe_caret_blink() {
+        if (caret_sub_ >= 0 && caret_clock_) caret_clock_->unsubscribe(caret_sub_);
+        caret_sub_ = -1;
+        caret_clock_ = nullptr;
+    }
+
     void enter_typein() {
         editing_ = true;
         fresh_ = true;
         char b[32];
         std::snprintf(b, sizeof b, "%.*f", decimals_, static_cast<double>(store_.get_value(id_)));
         buf_ = b;
+        caret_.reset();
+        subscribe_caret_blink();
         claim_input_focus();
         request_repaint();
     }
@@ -410,6 +468,7 @@ private:
         editing_ = false;
         fresh_ = false;
         buf_.clear();
+        unsubscribe_caret_blink();
         release_input_focus();  // hand the keyboard back to the host
         request_repaint();
     }
@@ -422,6 +481,10 @@ private:
     int decimals_;
     float s_ = 1.0f;
     bool dragging_ = false, moved_ = false, editing_ = false, fresh_ = false;
+    vw::CaretBlink caret_;
+    vw::CaretStyle caret_style_ = vw::default_caret_style();
+    int caret_sub_ = -1;
+    vw::FrameClock* caret_clock_ = nullptr;
     float start_y_ = 0.0f, start_val_ = 0.0f;
 };
 

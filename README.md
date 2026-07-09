@@ -43,6 +43,14 @@ The editor is likewise assembled from stock `pulp::view` widgets — `Panel`,
 call at the root. Only the XY pad and the spectrum are custom canvas, because no
 stock widget models a semitone grid or a log-frequency magnitude plot.
 
+Click any numeric field to type a value. The caret is Pulp's shared
+`pulp::view::CaretBlink` + `paint_caret`, so it holds solid while you type and
+resumes blinking when you stop, at a rate independent of your display's refresh.
+
+<p align="center">
+  <img src="docs/bendr-caret.png" width="640" alt="Bendr with the PITCH type-in open">
+</p>
+
 ## Install
 
 Download `Bendr-<version>.pkg` from [Releases](../../releases). It is signed and
@@ -88,15 +96,22 @@ through the offscreen Dawn + Skia backend:
 
 ```sh
 ./build/bendr-ui-screenshot docs/bendr-ink-signal.png 760 560
+BENDR_SHOT_FROZEN=1 ./build/bendr-ui-screenshot docs/bendr-frozen.png 760 560
+BENDR_SHOT_CARET=0  ./build/bendr-ui-screenshot docs/bendr-caret.png 760 560
 ```
+
+`BENDR_SHOT_CARET=<field>` opens that field's type-in before capturing. A caret
+is only painted while its field is being edited, so a plain capture can never
+show one.
 
 ## Notes
 
 - The design language names **Jost** for display type; no Jost binary ships with
   Pulp, so the bundled **Inter** and **JetBrains Mono** stand in.
-- Right-click on the XY pad or FREEZE arms MIDI learn for that parameter. This
-  currently works in the standalone only: Pulp's macOS *plugin* view host has no
-  right-button dispatch yet.
+- Right-click on the XY pad or FREEZE arms MIDI learn for that parameter. In a
+  DAW this needs a Pulp SDK newer than 0.626.0: before that, the macOS *plugin*
+  view host had no right-button dispatch at all, so no context menu reached any
+  view. The standalone has always worked.
 
 ## License
 
