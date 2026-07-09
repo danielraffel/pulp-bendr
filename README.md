@@ -57,6 +57,9 @@ Download `Bendr-<version>.pkg` from [Releases](../../releases). It is signed and
 notarized. The installer's **Customize** pane lets you pick only the formats your
 host scans.
 
+Requires macOS on Apple silicon (arm64). The published build is not universal and
+does not run on Intel Macs.
+
 | Format | Installs to |
 |---|---|
 | Audio Unit (AU) | `/Library/Audio/Plug-Ins/Components` |
