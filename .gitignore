@@ -1,0 +1,7 @@
+build/
+build-*/
+pkg-build/
+pulp-sdk/
+*.png
+!docs/*.png
+.DS_Store
