@@ -118,4 +118,4 @@ show one.
 
 ## License
 
-MIT — see [LICENSE.md](LICENSE.md). Same as Pulp.
+MIT — see [LICENSE](LICENSE). Same as Pulp.
