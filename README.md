@@ -1,7 +1,7 @@
 # Bendr
 
 Real-time pitch and formant shifting with spectral freeze and a pitched feedback
-delay. Built entirely from public [`pulp::signal`](https://github.com/danielraffel/pulp)
+delay. Built entirely from public [`pulp::signal`](https://github.com/Generous-Corp/pulp)
 primitives — no third-party DSP — with a native GPU editor in Pulp's
 **Ink & Signal** design language.
 
